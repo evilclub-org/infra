@@ -1,0 +1,105 @@
+name: evilclub
+
+# evilclub.org: one container per app, behind Caddy and the Cloudflare tunnel.
+#
+#   docker compose --profile tunnel up -d --build                    norway (apps build from GitHub)
+#   docker compose -f docker-compose.yml -f compose.local.yml up -d   a Mac, from the sibling folders
+#
+# Settings come from .env (see .env.example); each app gets only its own.
+
+x-app: &app
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  healthcheck:
+    test: ["CMD", "/app", "-healthcheck"]
+    interval: 30s
+    timeout: 5s
+    retries: 3
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["127.0.0.1:8080:8080"] # for the self-check on the machine; the world comes in via the tunnel
+    volumes:
+      - ./caddy:/etc/caddy:ro # the folder, not the file: edits then show up inside
+      - caddy-data:/data
+      - caddy-config:/config
+    cap_drop: [ALL]
+    networks:
+      default:
+        aliases: [app] # the tunnel's hostname in Cloudflare points at http://app:8080
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  auth:
+    <<: *app
+    build: https://github.com/evilclub-org/auth.git#main
+    environment:
+      SITE_URL: ${SITE_URL:-https://evilclub.org}
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      INTERNAL_KEY: ${INTERNAL_KEY:?set INTERNAL_KEY in .env (openssl rand -hex 32)}
+      DEMO: ${DEMO:-}
+    volumes:
+      - ./data/auth:/data # auth.db: every account
+
+  site:
+    <<: *app
+    build: https://github.com/evilclub-org/site.git#main
+    environment:
+      SITE_URL: ${SITE_URL:-https://evilclub.org}
+      INTERNAL_KEY: ${INTERNAL_KEY:?set INTERNAL_KEY in .env (openssl rand -hex 32)}
+      NTFY_TOPIC: ${NTFY_TOPIC:-}
+    volumes:
+      - ./data/site:/data # site.db and settings.json
+
+  # An event: one block like this (and one `import event <name>` in the Caddyfile) per event.
+  # Its EVENT_KEY comes from site's admin → events, shown once when the event is added.
+  ev-input:
+    <<: *app
+    build: https://github.com/evilclub-org/ev-input.git#main
+    environment:
+      BASE_PATH: /events/input
+      EVENT_KEY: ${EVENT_KEY_INPUT:-}
+    volumes:
+      - ./data/ev-input:/data # input.db, and gallery.db while importing
+
+  # Every app's database, copied safely every hour; the last 48 kept in ./backups.
+  backup:
+    <<: *app
+    build: ./backup
+    tmpfs: [/tmp] # SQLite's scratch space while copying
+    environment:
+      BACKUP_EVERY: ${BACKUP_EVERY:-1h}
+      BACKUP_KEEP: ${BACKUP_KEEP:-48}
+    volumes:
+      - ./data:/data
+      - ./backups:/backups
+
+  # norway only: `--profile tunnel`. Never run it on two machines: one token, split traffic.
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    command: tunnel --no-autoupdate --protocol http2 --metrics 127.0.0.1:2000 run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    healthcheck:
+      test: ["CMD", "cloudflared", "tunnel", "--metrics", "127.0.0.1:2000", "ready"]
+      interval: 30s
+      timeout: 10s
+      start_period: 10s
+    depends_on:
+      caddy: { condition: service_healthy }
+
+volumes:
+  caddy-data:
+  caddy-config:

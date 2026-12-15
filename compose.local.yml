@@ -1,0 +1,10 @@
+# On a Mac: build the apps from the folders next to this one instead of GitHub.
+#   docker compose -f docker-compose.yml -f compose.local.yml up -d --build
+# Set SITE_URL=http://localhost:8080 in .env, and DEMO=1 to log in without email.
+services:
+  auth:
+    build: { context: ../auth }
+  site:
+    build: { context: ../site }
+  ev-input:
+    build: { context: ../ev-input }

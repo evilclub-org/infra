@@ -1,0 +1,73 @@
+{
+	servers {
+		# Behind the tunnel every request comes from cloudflared, on the Docker network. Take the
+		# visitor's address from Cloudflare's header there, and from nobody else, so it can't be faked.
+		trusted_proxies static private_ranges
+		client_ip_headers CF-Connecting-IP
+	}
+}
+
+# Every app gets the visitor from auth as X-Evil-Handle / X-Evil-Role (none = anonymous).
+# The browser can't fake those headers, and apps never see the session cookie or an API token.
+(app) {
+	route {
+		request_header -X-Evil-Handle
+		request_header -X-Evil-Role
+		forward_auth auth:8080 {
+			uri /_auth/check
+			copy_headers X-Evil-Handle X-Evil-Role
+		}
+		reverse_proxy {args[0]} {
+			header_up CF-Connecting-IP {client_ip}
+			header_up Cookie "^(__Host-)?evil_session=[^;]*(;\s*)?|;\s*(__Host-)?evil_session=[^;]*" ""
+			header_up -Authorization
+		}
+	}
+}
+
+# An event at /events/<name>/, served by the container ev-<name>.
+(event) {
+	redir /events/{args[0]} /events/{args[0]}/
+	handle /events/{args[0]}/* {
+		import app ev-{args[0]}:8080
+	}
+}
+
+:8080 {
+	encode gzip
+
+	# the apps' internal calls are never routed from outside
+	@internal path /_auth/* /_site/* /_event/*
+	handle @internal {
+		respond 404
+	}
+
+	# links from the old site keep working
+	redir /input-gallery /events/input/ permanent
+	redir /input-gallery/* /events/input/ permanent
+	redir /become-evil/welcome /become-evil permanent
+
+	# auth's own pages; site has /me/profile and /me/notify
+	@auth {
+		path /login /login/* /logout /welcome /me /me/* /admin/members /admin/members/* /admin/members.csv /api/me /_kit/auth/*
+		not path /me/profile /me/profile/* /me/notify /me/notify/*
+	}
+	handle @auth {
+		request_header -X-Evil-Handle
+		request_header -X-Evil-Role
+		reverse_proxy auth:8080 {
+			header_up CF-Connecting-IP {client_ip}
+		}
+	}
+
+	import event input
+
+	handle {
+		import app site:8080
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}
