@@ -1,15 +1,22 @@
-# Cutover: norway from the old site to this stack
+# Cutover: the Mac's stack moves to norway
 
-The old site runs from `/root/Developer/evilclub` (project `evilclub`: site, gallery, caddy, backup, tunnel). The new stack takes the same folder and project name, so norway's self-check (`evilclub-selfcheck`, which `cd`s there and watches project `evilclub`) keeps working unchanged. The old folder stays next to it as the rollback.
+The stack on the Mac (`infra/`, http://localhost:8080) is the real one: its `data/` holds the accounts, profiles, events, site text and the input archive. Norway gets that folder as it is, then the old site's sign-ups and gallery accounts are imported on top, after the old site stops taking new ones.
 
-Downtime: about 10 minutes, during the winter break. The tunnel, its token and the Cloudflare hostname (`http://app:8080`) don't change.
+The new stack takes the old folder and project name (`/root/Developer/evilclub`, project `evilclub`), so norway's self-check keeps working unchanged. Caddy answers as `app`, so the tunnel's Cloudflare hostname (`http://app:8080`) and its token don't change. The old folder stays next to it as the rollback.
 
-## Before
+Downtime: about 10 minutes.
 
-- The apps are public on GitHub: auth, site, ev-input, infra.
-- Tailscale is up on the Mac (`ssh root@norway` works).
+## 1. On the Mac: stop the stack and pack its data
 
-## 1. Stop the old site and keep it whole
+```bash
+cd ~/Documents/evilclub/infra
+docker compose -f docker-compose.yml -f compose.local.yml stop      # databases at rest
+tar -czf /tmp/evilclub-data.tgz data
+```
+
+From here on the Mac's stack stays stopped: starting it again would split the data in two.
+
+## 2. On norway: stop the old site and keep it whole
 
 ```bash
 cd /root/Developer/evilclub && docker compose --profile tunnel down    # volumes stay
@@ -19,62 +26,51 @@ tar -C /root/Developer -czf /root/Developer/umarbek/backups/evilclub-old-$(date 
     -C /var/lib/docker/volumes evilclub_gallery-data
 ```
 
-## 2. Get the new stack
+## 3. The new stack, with the Mac's data
 
 ```bash
 git clone https://github.com/evilclub-org/infra.git /root/Developer/evilclub
-cd /root/Developer/evilclub
+scp /tmp/evilclub-data.tgz root@norway:/root/Developer/evilclub/      # from the Mac
+cd /root/Developer/evilclub && tar -xzf evilclub-data.tgz && rm evilclub-data.tgz
 ```
 
-`.env`, from the old one, without anything printed:
+`.env` is the Mac's (tunnel token, SMTP, internal key, the input event's key), plus who the admins are. DEMO stays unset, so login links go by email. Copied over stdin, never printed:
 
 ```bash
-umask 077
-grep -E '^(TUNNEL_TOKEN|SMTP_USER|SMTP_PASS|ADMIN_EMAILS)=' ../evilclub-old/.env > .env
-printf 'SITE_URL=https://evilclub.org\nINTERNAL_KEY=%s\n' "$(openssl rand -hex 32)" >> .env
-chmod 600 .env && sed 's/=.*//' .env    # names only
+(cat infra/.env; printf 'ADMIN_EMAILS=umarbek@evilclub.org\n') | ssh root@norway 'umask 077; cat > /root/Developer/evilclub/.env'   # from the Mac
+sed 's/=.*//' .env     # names only
 ```
 
-Data folders, and the old files the imports need (copies; the originals stay in `evilclub-old`):
+The old files the imports need (copies; the originals stay in `evilclub-old`):
 
 ```bash
-mkdir -p data/auth/old data/site/old data/ev-input backups
+mkdir -p data/auth/old data/site/old backups
 cp ../evilclub-old/data/submissions.jsonl data/auth/old/ && cp ../evilclub-old/data/submissions.jsonl data/site/old/
-cp /var/lib/docker/volumes/evilclub_gallery-data/_data/gallery.db data/auth/old/ && cp data/auth/old/gallery.db data/ev-input/
+cp /var/lib/docker/volumes/evilclub_gallery-data/_data/gallery.db data/auth/old/
 chown -R 65534:65534 data backups && chmod 700 data/* backups
 ```
 
-## 3. Build, import, start
+## 4. Build, import, go live
 
 ```bash
 docker compose up -d --build             # everything but the tunnel
-docker compose run --rm auth import /data/old/submissions.jsonl /data/old/gallery.db
-docker compose run --rm site import /data/old/submissions.jsonl
-docker compose run --rm ev-input import /data/gallery.db
+docker compose run --rm auth import /data/old/submissions.jsonl /data/old/gallery.db   # skips emails already here
+docker compose run --rm site import /data/old/submissions.jsonl                         # answers wait for their owners
 docker compose ps                        # all healthy
 docker compose --profile tunnel up -d    # live
+rm -r data/auth/old data/site/old        # the copies hold everyone's emails
 ```
 
-Then remove the copies, which hold everyone's emails (the originals stay in `evilclub-old` and the tarball):
-
-```bash
-rm -r data/auth/old data/site/old && rm data/ev-input/gallery.db
-```
-
-## 4. In the browser
-
-1. https://evilclub.org/login with an `ADMIN_EMAILS` address: the link arrives, pick a handle.
-2. Admin → events: add **input** (event, its real dates, container `ev-input:8080`). Copy the key shown once.
-3. On norway: `printf 'EVENT_KEY_INPUT=%s\n' '<key>' >> .env` (with a space before the command, so the shell doesn't keep it), then `docker compose up -d ev-input`.
-4. Admin → settings: the ntfy topic for admin alerts, and how many stickers are in the box.
-5. Add the quests and the next event.
+The input archive is already in `data/ev-input/input.db`: don't import it again.
 
 ## 5. Check over HTTPS
 
 - `/`, `/events`, `/members`, `/events/input/`, `/login` load; an old `/input-gallery` link lands on `/events/input/`.
-- Logging in works, and site's admin → activity shows it.
-- `docker compose ps`: every service healthy; `ls backups` has a round.
-- `journalctl -t evilclub-selfcheck -n 5` on norway and `journalctl -t evilclub-watch -n 5` on delft are quiet. Both still check `/input-gallery/healthz`; it now redirects to the archive, which they follow, so they need no change.
+- A real login email arrives, and admin → activity shows the login.
+- `docker compose ps`: every service healthy; after an hour `ls backups` has a round.
+- `journalctl -t evilclub-selfcheck -n 5` on norway and `journalctl -t evilclub-watch -n 5` on delft are quiet.
+
+Then in admin → settings: the ntfy topic for admin alerts, and how many stickers are in the box.
 
 ## Rollback
 
@@ -84,7 +80,7 @@ cd /root/Developer && mv evilclub evilclub-new && mv evilclub-old evilclub
 cd evilclub && docker compose --profile tunnel up -d
 ```
 
-The old gallery volume was never touched. Anyone who joined the new site in between is only in `evilclub-new/data`.
+The old gallery volume is never touched. Anything done on the new site in between is only in `evilclub-new/data`.
 
 ## Afterwards
 
