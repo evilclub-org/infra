@@ -80,8 +80,25 @@ services:
       BASE_PATH: /events/website
       EVENT_KEY: ${EVENT_KEY_WEBSITE:-}
       GITHUB_TOKEN: ${GITHUB_TOKEN_WEBSITE:-} # optional: more than 60 repo lookups an hour
+      SHOT_URL: http://shot:9222
     volumes:
-      - ./data/ev-website:/data # website.db
+      - ./data/ev-website:/data # website.db, shots/
+    networks: [default, shots]
+
+  # Headless Chromium for ev-website's screenshots. It lives on the internal `shots` network,
+  # where the only thing it can reach is ev-website's proxy (public internet only).
+  shot:
+    image: chromedp/headless-shell:latest
+    restart: unless-stopped
+    command: ["--proxy-server=http://ev-website:8081", "--disable-dev-shm-usage"]
+    networks: [shots]
+    read_only: true
+    tmpfs: [/tmp, /root]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    pids_limit: 512
+    shm_size: 256m
 
   # Every app's database, copied safely every hour; the last 48 kept in ./backups.
   backup:
@@ -114,3 +131,9 @@ services:
 volumes:
   caddy-data:
   caddy-config:
+
+networks:
+  default:
+  # ev-website and its screenshot browser only; no route to the internet
+  shots:
+    internal: true
