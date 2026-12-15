@@ -61,6 +61,7 @@
 	}
 
 	import event input
+	import event website
 
 	handle {
 		import app site:8080

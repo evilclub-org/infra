@@ -8,3 +8,5 @@ services:
     build: { context: ../site }
   ev-input:
     build: { context: ../ev-input }
+  ev-website:
+    build: { context: ../ev-website }

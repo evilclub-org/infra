@@ -15,6 +15,7 @@ internet ─► cloudflare tunnel ─► caddy ─┬─ /login, /me, /welcome, 
 | [auth](https://github.com/evilclub-org/auth) | accounts, login links, sessions |
 | [site](https://github.com/evilclub-org/site) | homepage, events, members, portfolios, the evil ring, admin |
 | [ev-input](https://github.com/evilclub-org/ev-input) | the input gallery, archived |
+| [ev-website](https://github.com/evilclub-org/ev-website) | the winter-break website event: members' personal sites |
 | [kit](https://github.com/evilclub-org/kit) | the shared look and helpers every app is built on |
 
 ## How a request flows
