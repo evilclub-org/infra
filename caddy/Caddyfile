@@ -68,7 +68,7 @@
 
 	# auth's own pages; site has /me/profile and /me/notify
 	@auth {
-		path /login /login/* /logout /welcome /me /me/* /admin/members /admin/members/* /admin/members.csv /admin/letters /admin/letters/* /api/me /_kit/auth/*
+		path /login /login/* /logout /welcome /me /me/* /admin/members /admin/members/* /admin/members.csv /admin/letters /admin/letters/* /diary /diary/* /api/me /_kit/auth/*
 		not path /me/profile /me/profile/* /me/notify /me/notify/*
 	}
 	handle @auth {
