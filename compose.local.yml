@@ -10,3 +10,5 @@ services:
     build: { context: ../ev-input }
   ev-website:
     build: { context: ../ev-website }
+  tool-kit:
+    build: { context: ../kit }

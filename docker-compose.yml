@@ -85,6 +85,13 @@ services:
       - ./data/ev-website:/data # website.db, shots/
     networks: [default, shots]
 
+  # A tool: the kit's docs at /tools/kit/, listed on site's /tools page. No data, no secrets.
+  tool-kit:
+    <<: *app
+    build: https://github.com/evilclub-org/kit.git#main
+    environment:
+      BASE_PATH: /tools/kit
+
   # Headless Chromium for ev-website's screenshots. It lives on the internal `shots` network,
   # where the only thing it can reach is ev-website's proxy (public internet only).
   shot:
