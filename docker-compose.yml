@@ -72,12 +72,12 @@ services:
     volumes:
       - ./data/ev-input:/data # input.db, and gallery.db while importing
 
-  # The winter-break website event: members' personal sites, checked hourly over the internet.
+  # The website quest: members' personal sites, checked hourly over the internet.
   ev-website:
     <<: *app
     build: https://github.com/evilclub-org/ev-website.git#main
     environment:
-      BASE_PATH: /events/website
+      BASE_PATH: /quests/website
       EVENT_KEY: ${EVENT_KEY_WEBSITE:-}
       GITHUB_TOKEN: ${GITHUB_TOKEN_WEBSITE:-} # optional: more than 60 repo lookups an hour
       SHOT_URL: http://shot:9222

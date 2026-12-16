@@ -33,6 +33,14 @@
 	}
 }
 
+# A quest with its own app (an online event) at /quests/<name>/, served by ev-<name>.
+(quest) {
+	redir /quests/{args[0]} /quests/{args[0]}/
+	handle /quests/{args[0]}/* {
+		import app ev-{args[0]}:8080
+	}
+}
+
 :8080 {
 	encode gzip
 
@@ -46,6 +54,9 @@
 	redir /input-gallery /events/input/ permanent
 	redir /input-gallery/* /events/input/ permanent
 	redir /become-evil/welcome /become-evil permanent
+	# the website event became a quest (2026-12-16)
+	@website-event path_regexp website-event ^/events/website(/.*)?$
+	redir @website-event /quests/website{re.website-event.1} permanent
 
 	# auth's own pages; site has /me/profile and /me/notify
 	@auth {
@@ -61,7 +72,7 @@
 	}
 
 	import event input
-	import event website
+	import quest website
 
 	handle {
 		import app site:8080

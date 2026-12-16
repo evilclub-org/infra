@@ -5,6 +5,7 @@ The evilclub.org stack: one small container per app, all behind Caddy and a Clou
 ```
 internet ─► cloudflare tunnel ─► caddy ─┬─ /login, /me, /welcome, /admin/members ─► auth
                                         ├─ /events/<name>/                          ─► ev-<name>  (one per event)
+                                        ├─ /quests/<name>/                          ─► ev-<name>  (a quest with its own app)
                                         └─ everything else                          ─► site
              backup: every app's database, hourly, into ./backups
 ```
@@ -64,7 +65,7 @@ Every other setting lives in the apps themselves (site's admin → settings). Ea
 ## Adding an event
 
 1. In site's admin → events, add it with the container `ev-<name>:8080`. Keep the key it shows once as `EVENT_KEY_<NAME>` in `.env`.
-2. Copy the `ev-input` block in `docker-compose.yml`, and add `import event <name>` to the Caddyfile.
+2. Copy the `ev-input` block in `docker-compose.yml`, and add `import event <name>` to the Caddyfile (for a quest with its own app, like `website`: `import quest <name>`, and `BASE_PATH: /quests/<name>`).
 3. `docker compose up -d --build ev-<name>` and `docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile`.
 
 ## Data and backups
