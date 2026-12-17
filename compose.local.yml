@@ -12,3 +12,5 @@ services:
     build: { context: ../ev-website }
   tool-kit:
     build: { context: ../kit }
+  tool-timer:
+    build: { context: ../timer }

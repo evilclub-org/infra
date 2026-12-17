@@ -6,7 +6,7 @@ The evilclub.org stack: one small container per app, all behind Caddy and a Clou
 internet ─► cloudflare tunnel ─► caddy ─┬─ /login, /me, /welcome, /admin/members ─► auth
                                         ├─ /events/<name>/                          ─► ev-<name>  (one per event)
                                         ├─ /quests/<name>/                          ─► ev-<name>  (a quest with its own app)
-                                        ├─ /tools/<name>/                           ─► tool-<name> (the kit's docs, and later the timer)
+                                        ├─ /tools/<name>/                           ─► tool-<name> (the kit's docs, the evil timer)
                                         └─ everything else                          ─► site
              backup: every app's database, hourly, into ./backups
 ```

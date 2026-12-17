@@ -92,6 +92,13 @@ services:
     environment:
       BASE_PATH: /tools/kit
 
+  # The evil timer: a countdown for talks and hackathons. It runs in the browser; no data.
+  tool-timer:
+    <<: *app
+    build: https://github.com/evilclub-org/timer.git#main
+    environment:
+      BASE_PATH: /tools/timer
+
   # Headless Chromium for ev-website's screenshots. It lives on the internal `shots` network,
   # where the only thing it can reach is ev-website's proxy (public internet only).
   shot:
